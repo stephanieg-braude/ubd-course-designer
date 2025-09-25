@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>UbD Course Design Assistant - Engineering Faculty Development</title>
+    <title>UbD Course Design Assistant Bot - Engineering Faculty Development</title>
     <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -12,436 +12,416 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
             margin: 0;
-            padding: 20px;
-            background-color: #f9fafb;
+            padding: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
         }
-        .icon {
-            width: 1.5rem;
-            height: 1.5rem;
-            stroke: currentColor;
-            fill: none;
-            stroke-width: 2;
+        .chat-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
         }
+        .message-bounce {
+            animation: bounce 0.5s ease-out;
+        }
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            60% { transform: translateY(-5px); }
+        }
+        .typing-indicator {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .avatar-glow {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        @keyframes glow {
+            from { box-shadow: 0 0 20px rgba(59, 130, 246, 0.4); }
+            to { box-shadow: 0 0 30px rgba(59, 130, 246, 0.6); }
+        }
+        .scroll-smooth { scroll-behavior: smooth; }
     </style>
 </head>
 <body>
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect, useRef } = React;
 
-        const CourseDesignAssistant = () => {
-            const [activeStage, setActiveStage] = useState(1);
+        const UbDChatBot = () => {
+            const [messages, setMessages] = useState([]);
+            const [currentInput, setCurrentInput] = useState('');
+            const [isTyping, setIsTyping] = useState(false);
+            const [currentStage, setCurrentStage] = useState('welcome');
             const [courseData, setCourseData] = useState({
                 courseName: '',
-                stage1: {
-                    enduring_understandings: [],
-                    essential_questions: [],
-                    knowledge_skills: [],
-                    learning_objectives: []
-                },
-                stage2: {
-                    assessments: [],
-                    rubrics: []
-                },
-                stage3: {
-                    learning_activities: [],
-                    moodle_tools: []
-                }
+                objectives: [],
+                essentialQuestions: [],
+                assessments: [],
+                activities: []
             });
+            const messagesEndRef = useRef(null);
 
             const bloomsVerbs = {
-                'Remember': ['Define', 'List', 'State', 'Identify', 'Recall', 'Recognize', 'Select', 'Name'],
-                'Understand': ['Explain', 'Describe', 'Summarize', 'Interpret', 'Compare', 'Classify', 'Discuss', 'Predict'],
-                'Apply': ['Calculate', 'Solve', 'Demonstrate', 'Use', 'Implement', 'Execute', 'Operate', 'Practice'],
-                'Analyze': ['Examine', 'Compare', 'Contrast', 'Investigate', 'Categorize', 'Differentiate', 'Analyze', 'Deconstruct'],
-                'Evaluate': ['Judge', 'Critique', 'Assess', 'Evaluate', 'Defend', 'Support', 'Recommend', 'Prioritize'],
-                'Create': ['Design', 'Develop', 'Construct', 'Formulate', 'Plan', 'Produce', 'Generate', 'Compose']
+                'Remember': ['Define', 'List', 'State', 'Identify', 'Recall', 'Recognize'],
+                'Understand': ['Explain', 'Describe', 'Summarize', 'Interpret', 'Compare', 'Classify'],
+                'Apply': ['Calculate', 'Solve', 'Demonstrate', 'Use', 'Implement', 'Execute'],
+                'Analyze': ['Examine', 'Compare', 'Contrast', 'Investigate', 'Categorize', 'Differentiate'],
+                'Evaluate': ['Judge', 'Critique', 'Assess', 'Evaluate', 'Defend', 'Support'],
+                'Create': ['Design', 'Develop', 'Construct', 'Formulate', 'Plan', 'Produce']
             };
 
-            const alternativeAssessments = {
-                'Project-Based': {
-                    description: 'Students work on real-world engineering problems',
-                    moodle_tools: ['Assignment', 'Workshop', 'Database'],
-                    examples: ['Design a sustainable bridge', 'Develop a mobile app prototype', 'Create an optimization algorithm']
-                },
-                'Portfolio': {
-                    description: 'Collection of student work showing progress and reflection',
-                    moodle_tools: ['Portfolio', 'Assignment', 'Blog'],
-                    examples: ['Engineering design portfolio', 'Problem-solving journal', 'Code repository with documentation']
-                },
-                'Peer Assessment': {
-                    description: 'Students evaluate and provide feedback on peer work',
-                    moodle_tools: ['Workshop', 'Choice', 'Forum'],
-                    examples: ['Code reviews', 'Design critiques', 'Presentation evaluations']
-                },
-                'Case Study Analysis': {
-                    description: 'In-depth analysis of real engineering scenarios',
-                    moodle_tools: ['Assignment', 'Forum', 'Wiki'],
-                    examples: ['Failure analysis reports', 'Ethics case studies', 'Technology adoption studies']
-                },
-                'Simulation/Lab Reports': {
-                    description: 'Hands-on experimentation and analysis',
-                    moodle_tools: ['Assignment', 'Database', 'External Tool'],
-                    examples: ['MATLAB simulations', 'Circuit analysis labs', 'Materials testing reports']
-                },
-                'Presentation/Demo': {
-                    description: 'Students present and demonstrate their understanding',
-                    moodle_tools: ['BigBlueButton', 'Assignment', 'Forum'],
-                    examples: ['Technical presentations', 'Prototype demonstrations', 'Research poster sessions']
+            const assessmentOptions = [
+                'Project-Based Assessment (real-world engineering problems)',
+                'Portfolio Development (collection of work showing progress)',
+                'Peer Assessment (students evaluate peer work)',
+                'Case Study Analysis (in-depth analysis of engineering scenarios)',
+                'Simulation/Lab Reports (hands-on experimentation)',
+                'Presentation/Demonstration (technical presentations)'
+            ];
+
+            useEffect(() => {
+                scrollToBottom();
+            }, [messages]);
+
+            useEffect(() => {
+                // Welcome message
+                setTimeout(() => {
+                    addBotMessage("Hi there! 👋 I'm your UbD Course Design Assistant. I'm here to help you create an amazing engineering course using Understanding by Design principles!");
+                    setTimeout(() => {
+                        addBotMessage("Let's start with the basics - what's the name of the course you'd like to design?");
+                    }, 1500);
+                }, 1000);
+            }, []);
+
+            const scrollToBottom = () => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            };
+
+            const addBotMessage = (text, options = null, delay = 0) => {
+                setTimeout(() => {
+                    setIsTyping(true);
+                    setTimeout(() => {
+                        setMessages(prev => [...prev, {
+                            type: 'bot',
+                            text: text,
+                            options: options,
+                            timestamp: new Date().toLocaleTimeString()
+                        }]);
+                        setIsTyping(false);
+                    }, 1000);
+                }, delay);
+            };
+
+            const addUserMessage = (text) => {
+                setMessages(prev => [...prev, {
+                    type: 'user',
+                    text: text,
+                    timestamp: new Date().toLocaleTimeString()
+                }]);
+            };
+
+            const handleSendMessage = () => {
+                if (!currentInput.trim()) return;
+
+                const userText = currentInput.trim();
+                addUserMessage(userText);
+                setCurrentInput('');
+
+                processUserInput(userText);
+            };
+
+            const handleOptionClick = (option) => {
+                addUserMessage(option);
+                processUserInput(option);
+            };
+
+            const processUserInput = (input) => {
+                switch (currentStage) {
+                    case 'welcome':
+                        setCourseData(prev => ({ ...prev, courseName: input }));
+                        addBotMessage(`Great! "${input}" sounds like an excellent course! 🎯`);
+                        addBotMessage(
+                            "Now, let's work on Stage 1 of UbD: Desired Results. I'll help you create learning objectives using Bloom's Taxonomy. What's the first thing you want students to be able to do by the end of this course?",
+                            null,
+                            2000
+                        );
+                        addBotMessage(
+                            "💡 Tip: Use action verbs like 'analyze,' 'design,' 'evaluate,' or 'create' - these show the cognitive level you're targeting!",
+                            null,
+                            4000
+                        );
+                        setCurrentStage('objectives');
+                        break;
+
+                    case 'objectives':
+                        if (input.toLowerCase().includes('done') || input.toLowerCase().includes('next') || input.toLowerCase().includes('continue')) {
+                            if (courseData.objectives.length === 0) {
+                                addBotMessage("Let's add at least one learning objective first! What do you want students to be able to do?");
+                                return;
+                            }
+                            addBotMessage("Excellent objectives! 📚 Now let's create some Essential Questions - these are the big, thought-provoking questions that will guide your course.");
+                            addBotMessage(
+                                "Essential questions should be open-ended and spark curiosity. For example: 'How do engineers balance safety, cost, and innovation in design decisions?' What's your first essential question?",
+                                null,
+                                2000
+                            );
+                            setCurrentStage('questions');
+                        } else {
+                            setCourseData(prev => ({
+                                ...prev,
+                                objectives: [...prev.objectives, input]
+                            }));
+                            
+                            // Analyze the objective for Bloom's level
+                            const level = analyzeBloomsLevel(input);
+                            addBotMessage(`Perfect! I can see this objective targets the "${level}" level of Bloom's Taxonomy - great choice for engineering! 🎯`);
+                            addBotMessage(
+                                "Would you like to add another learning objective, or shall we move on to Essential Questions? (Type 'next' to continue or add another objective)",
+                                null,
+                                2000
+                            );
+                        }
+                        break;
+
+                    case 'questions':
+                        if (input.toLowerCase().includes('done') || input.toLowerCase().includes('next') || input.toLowerCase().includes('continue')) {
+                            if (courseData.essentialQuestions.length === 0) {
+                                addBotMessage("Let's add at least one essential question first! Remember, these should be thought-provoking and open-ended.");
+                                return;
+                            }
+                            addBotMessage("Fantastic questions! 🤔 Now for Stage 2: Evidence of Learning. Let's design some alternative assessments!");
+                            addBotMessage(
+                                "I have several assessment options that work well for engineering courses. Which type interests you most?",
+                                assessmentOptions,
+                                2000
+                            );
+                            setCurrentStage('assessments');
+                        } else {
+                            setCourseData(prev => ({
+                                ...prev,
+                                essentialQuestions: [...prev.essentialQuestions, input]
+                            }));
+                            addBotMessage("Excellent question! That will really get students thinking deeply about the subject! 💭");
+                            addBotMessage(
+                                "Would you like to add another essential question, or move on to designing assessments? (Type 'next' to continue or add another question)",
+                                null,
+                                2000
+                            );
+                        }
+                        break;
+
+                    case 'assessments':
+                        if (input.toLowerCase().includes('done') || input.toLowerCase().includes('next') || input.toLowerCase().includes('summary')) {
+                            if (courseData.assessments.length === 0) {
+                                addBotMessage("Let's select at least one assessment method first! Pick from the options above.");
+                                return;
+                            }
+                            generateCourseSummary();
+                        } else {
+                            setCourseData(prev => ({
+                                ...prev,
+                                assessments: [...prev.assessments, input]
+                            }));
+                            const moodleTools = getMoodleRecommendations(input);
+                            addBotMessage(`Great choice! For this assessment, I recommend using these Moodle tools: ${moodleTools} 🛠️`);
+                            addBotMessage(
+                                "Would you like to add another assessment type, or shall we finish up and see your course summary? (Type 'summary' to see your completed course design)",
+                                null,
+                                2000
+                            );
+                        }
+                        break;
+
+                    case 'complete':
+                        if (input.toLowerCase().includes('yes') || input.toLowerCase().includes('new')) {
+                            resetBot();
+                        } else {
+                            addBotMessage("Feel free to bookmark this page and come back anytime! I'm always here to help with your course design needs. Have a great day! 😊");
+                        }
+                        break;
+
+                    default:
+                        addBotMessage("I'm not sure how to help with that. Let me know if you'd like to start over or need assistance!");
+                        break;
                 }
             };
 
-            const addItem = (stage, field, item = '') => {
-                setCourseData(prev => ({
-                    ...prev,
-                    [stage]: {
-                        ...prev[stage],
-                        [field]: [...prev[stage][field], item]
+            const analyzeBloomsLevel = (objective) => {
+                const text = objective.toLowerCase();
+                for (const [level, verbs] of Object.entries(bloomsVerbs)) {
+                    if (verbs.some(verb => text.includes(verb.toLowerCase()))) {
+                        return level;
                     }
-                }));
+                }
+                return "Apply"; // default level
             };
 
-            const updateItem = (stage, field, index, value) => {
-                setCourseData(prev => ({
-                    ...prev,
-                    [stage]: {
-                        ...prev[stage],
-                        [field]: prev[stage][field].map((item, i) => i === index ? value : item)
-                    }
-                }));
+            const getMoodleRecommendations = (assessment) => {
+                if (assessment.includes('Project-Based')) return 'Assignment, Workshop, Database';
+                if (assessment.includes('Portfolio')) return 'Portfolio, Assignment, Blog';
+                if (assessment.includes('Peer')) return 'Workshop, Choice, Forum';
+                if (assessment.includes('Case Study')) return 'Assignment, Forum, Wiki';
+                if (assessment.includes('Simulation')) return 'Assignment, Database, External Tool';
+                if (assessment.includes('Presentation')) return 'BigBlueButton, Assignment, Forum';
+                return 'Assignment, Forum';
             };
 
-            const removeItem = (stage, field, index) => {
-                setCourseData(prev => ({
-                    ...prev,
-                    [stage]: {
-                        ...prev[stage],
-                        [field]: prev[stage][field].filter((_, i) => i !== index)
-                    }
-                }));
-            };
-
-            const exportToMoodle = () => {
-                const moodleFormat = {
-                    course_name: courseData.courseName,
-                    learning_objectives: courseData.stage1.learning_objectives,
-                    assessments: courseData.stage2.assessments,
-                    recommended_moodle_activities: courseData.stage3.moodle_tools,
-                    generated_date: new Date().toISOString()
-                };
+            const generateCourseSummary = () => {
+                addBotMessage("🎉 Fantastic! You've created a complete UbD course design! Let me summarize what we've built together:");
                 
-                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(moodleFormat, null, 2));
-                const downloadAnchorNode = document.createElement('a');
-                downloadAnchorNode.setAttribute("href", dataStr);
-                downloadAnchorNode.setAttribute("download", `${courseData.courseName || 'course'}_design.json`);
-                document.body.appendChild(downloadAnchorNode);
-                downloadAnchorNode.click();
-                downloadAnchorNode.remove();
+                const summary = `
+📚 **Course:** ${courseData.courseName}
+
+🎯 **Learning Objectives:**
+${courseData.objectives.map((obj, i) => `${i + 1}. ${obj}`).join('\n')}
+
+❓ **Essential Questions:**
+${courseData.essentialQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')}
+
+📝 **Assessment Methods:**
+${courseData.assessments.map((a, i) => `${i + 1}. ${a}`).join('\n')}
+                `;
+
+                addBotMessage(summary, null, 2000);
+                addBotMessage("Your course design follows UbD best practices and integrates beautifully with Moodle! Would you like to design another course? 🚀", ['Yes, start a new course', 'No, I\'m all set'], 4000);
+                setCurrentStage('complete');
             };
 
-            const Icon = ({ name, className }) => {
-                const icons = {
-                    target: <svg className={className}><circle cx="12" cy="12" r="10"></circle><path d="m15 9-6 6"></path><path d="m9 9 6 6"></path></svg>,
-                    check: <svg className={className}><path d="M9 12l2 2 4-4"></path><circle cx="12" cy="12" r="10"></circle></svg>,
-                    lightbulb: <svg className={className}><path d="m15 14 5-5-5-5"></path><path d="m12 14 5-5-5-5"></path></svg>,
-                    plus: <svg className={className}><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>,
-                    x: <svg className={className}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
-                    download: <svg className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7,10 12,15 17,10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>,
-                    chevronDown: <svg className={className}><polyline points="6,9 12,15 18,9"></polyline></svg>,
-                    chevronUp: <svg className={className}><polyline points="18,15 12,9 6,15"></polyline></svg>
-                };
-                return icons[name] || <div className={className}></div>;
+            const resetBot = () => {
+                setMessages([]);
+                setCourseData({
+                    courseName: '',
+                    objectives: [],
+                    essentialQuestions: [],
+                    assessments: [],
+                    activities: []
+                });
+                setCurrentStage('welcome');
+                
+                setTimeout(() => {
+                    addBotMessage("Welcome back! Ready to design another amazing engineering course? What's the name of your new course?");
+                }, 1000);
             };
 
-            const StageHeader = ({ stage, title, icon, isActive, onClick }) => (
-                <div 
-                    className={`p-4 border rounded-lg cursor-pointer transition-all ${
-                        isActive ? 'bg-blue-50 border-blue-300' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
-                    }`}
-                    onClick={onClick}
-                >
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <Icon name={icon} className={`icon ${isActive ? 'text-blue-600' : 'text-gray-500'}`} />
-                            <div>
-                                <h3 className={`font-semibold ${isActive ? 'text-blue-900' : 'text-gray-700'}`}>
-                                    Stage {stage}: {title}
-                                </h3>
-                            </div>
-                        </div>
-                        <Icon name={isActive ? 'chevronUp' : 'chevronDown'} className={`w-5 h-5 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
-                    </div>
-                </div>
-            );
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter') {
+                    handleSendMessage();
+                }
+            };
 
             return (
-                <div className="max-w-4xl mx-auto p-6 bg-white rounded-lg shadow-lg">
-                    <div className="mb-8">
-                        <h1 className="text-3xl font-bold text-gray-900 mb-2">UbD Course Design Assistant</h1>
-                        <p className="text-gray-600">Engineering Faculty Development Tool - Create courses using Understanding by Design framework</p>
-                        
-                        <div className="mt-4">
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Course Name</label>
+                <div className="chat-container bg-gray-50">
+                    {/* Header */}
+                    <div className="bg-white shadow-lg p-4 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center avatar-glow">
+                                <span className="text-white font-bold text-xl">🤖</span>
+                            </div>
+                            <div>
+                                <h1 className="text-xl font-bold text-gray-800">UbD Design Assistant</h1>
+                                <p className="text-sm text-gray-600">Engineering Faculty Development Bot</p>
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <div className="text-sm text-gray-500">Understanding by Design</div>
+                            <div className="text-xs text-gray-400">Powered by Bloom's Taxonomy</div>
+                        </div>
+                    </div>
+
+                    {/* Messages */}
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
+                        {messages.map((message, index) => (
+                            <div key={index} className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'} message-bounce`}>
+                                <div className={`max-w-3xl flex items-start gap-3 ${message.type === 'user' ? 'flex-row-reverse' : ''}`}>
+                                    {message.type === 'bot' && (
+                                        <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0 avatar-glow">
+                                            <span className="text-white text-sm">🤖</span>
+                                        </div>
+                                    )}
+                                    <div className={`rounded-xl p-4 shadow-md ${
+                                        message.type === 'user' 
+                                            ? 'bg-blue-600 text-white ml-4' 
+                                            : 'bg-white text-gray-800 mr-4'
+                                    }`}>
+                                        <div className="whitespace-pre-line">{message.text}</div>
+                                        {message.options && (
+                                            <div className="mt-3 space-y-2">
+                                                {message.options.map((option, i) => (
+                                                    <button
+                                                        key={i}
+                                                        onClick={() => handleOptionClick(option)}
+                                                        className="block w-full text-left p-2 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors text-sm border border-blue-200"
+                                                    >
+                                                        {option}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <div className="text-xs opacity-60 mt-2">{message.timestamp}</div>
+                                    </div>
+                                    {message.type === 'user' && (
+                                        <div className="w-10 h-10 bg-gray-400 rounded-full flex items-center justify-center flex-shrink-0">
+                                            <span className="text-white text-sm">👤</span>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+
+                        {isTyping && (
+                            <div className="flex justify-start">
+                                <div className="max-w-3xl flex items-start gap-3">
+                                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center avatar-glow">
+                                        <span className="text-white text-sm">🤖</span>
+                                    </div>
+                                    <div className="bg-white rounded-xl p-4 shadow-md typing-indicator mr-4">
+                                        <div className="flex gap-1">
+                                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.1s'}}></div>
+                                            <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        <div ref={messagesEndRef} />
+                    </div>
+
+                    {/* Input */}
+                    <div className="bg-white border-t p-4">
+                        <div className="flex gap-3 max-w-4xl mx-auto">
                             <input
                                 type="text"
-                                value={courseData.courseName}
-                                onChange={(e) => setCourseData(prev => ({ ...prev, courseName: e.target.value }))}
-                                placeholder="e.g., Introduction to Structural Engineering"
-                                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                value={currentInput}
+                                onChange={(e) => setCurrentInput(e.target.value)}
+                                onKeyPress={handleKeyPress}
+                                placeholder="Type your response..."
+                                className="flex-1 p-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                disabled={isTyping}
                             />
-                        </div>
-                    </div>
-
-                    <div className="space-y-4">
-                        {/* Stage 1 */}
-                        <div>
-                            <StageHeader 
-                                stage={1}
-                                title="Desired Results"
-                                icon="target"
-                                isActive={activeStage === 1}
-                                onClick={() => setActiveStage(activeStage === 1 ? 0 : 1)}
-                            />
-                            
-                            {activeStage === 1 && (
-                                <div className="mt-4 p-6 bg-blue-50 border border-blue-200 rounded-lg">
-                                    <div className="space-y-6">
-                                        {/* Learning Objectives */}
-                                        <div>
-                                            <div className="flex items-center justify-between mb-3">
-                                                <h4 className="font-semibold text-gray-800">Learning Objectives (Using Bloom's Taxonomy)</h4>
-                                                <button
-                                                    onClick={() => addItem('stage1', 'learning_objectives', '')}
-                                                    className="flex items-center gap-2 px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700"
-                                                >
-                                                    <Icon name="plus" className="w-4 h-4" />
-                                                    Add Objective
-                                                </button>
-                                            </div>
-                                            
-                                            <div className="mb-4 p-3 bg-white rounded border">
-                                                <h5 className="font-medium mb-2">Bloom's Taxonomy Quick Reference:</h5>
-                                                <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
-                                                    {Object.entries(bloomsVerbs).map(([level, verbs]) => (
-                                                        <div key={level} className="p-2 bg-gray-50 rounded">
-                                                            <div className="font-medium text-blue-800">{level}</div>
-                                                            <div className="text-gray-600">{verbs.slice(0, 4).join(', ')}</div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            {courseData.stage1.learning_objectives.map((obj, index) => (
-                                                <div key={index} className="flex gap-2 mb-2">
-                                                    <input
-                                                        type="text"
-                                                        value={obj}
-                                                        onChange={(e) => updateItem('stage1', 'learning_objectives', index, e.target.value)}
-                                                        placeholder="e.g., Students will be able to analyze structural loads using statics principles"
-                                                        className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                                                    />
-                                                    <button
-                                                        onClick={() => removeItem('stage1', 'learning_objectives', index)}
-                                                        className="p-2 text-red-600 hover:bg-red-50 rounded"
-                                                    >
-                                                        <Icon name="x" className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {/* Essential Questions */}
-                                        <div>
-                                            <div className="flex items-center justify-between mb-3">
-                                                <h4 className="font-semibold text-gray-800">Essential Questions</h4>
-                                                <button
-                                                    onClick={() => addItem('stage1', 'essential_questions', '')}
-                                                    className="flex items-center gap-2 px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700"
-                                                >
-                                                    <Icon name="plus" className="w-4 h-4" />
-                                                    Add Question
-                                                </button>
-                                            </div>
-                                            
-                                            {courseData.stage1.essential_questions.map((question, index) => (
-                                                <div key={index} className="flex gap-2 mb-2">
-                                                    <input
-                                                        type="text"
-                                                        value={question}
-                                                        onChange={(e) => updateItem('stage1', 'essential_questions', index, e.target.value)}
-                                                        placeholder="e.g., How do engineers ensure structural safety under uncertain conditions?"
-                                                        className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                                                    />
-                                                    <button
-                                                        onClick={() => removeItem('stage1', 'essential_questions', index)}
-                                                        className="p-2 text-red-600 hover:bg-red-50 rounded"
-                                                    >
-                                                        <Icon name="x" className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Stage 2 */}
-                        <div>
-                            <StageHeader 
-                                stage={2}
-                                title="Evidence of Learning (Alternative Assessments)"
-                                icon="check"
-                                isActive={activeStage === 2}
-                                onClick={() => setActiveStage(activeStage === 2 ? 0 : 2)}
-                            />
-                            
-                            {activeStage === 2 && (
-                                <div className="mt-4 p-6 bg-green-50 border border-green-200 rounded-lg">
-                                    <div className="space-y-6">
-                                        <div>
-                                            <h4 className="font-semibold text-gray-800 mb-3">Alternative Assessment Options</h4>
-                                            
-                                            <div className="grid md:grid-cols-2 gap-4 mb-6">
-                                                {Object.entries(alternativeAssessments).map(([type, details]) => (
-                                                    <div key={type} className="p-4 bg-white border border-green-200 rounded-lg">
-                                                        <h5 className="font-medium text-green-800 mb-2">{type}</h5>
-                                                        <p className="text-sm text-gray-600 mb-2">{details.description}</p>
-                                                        <div className="text-xs text-gray-500 mb-2">
-                                                            <strong>Moodle Tools:</strong> {details.moodle_tools.join(', ')}
-                                                        </div>
-                                                        <div className="text-xs text-gray-500 mb-2">
-                                                            <strong>Examples:</strong> {details.examples.slice(0, 2).join(', ')}
-                                                        </div>
-                                                        <button
-                                                            onClick={() => addItem('stage2', 'assessments', `${type}: ${details.description}`)}
-                                                            className="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700"
-                                                        >
-                                                            Add to Course
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-
-                                            <div>
-                                                <h5 className="font-medium mb-3">Selected Assessments for Your Course:</h5>
-                                                {courseData.stage2.assessments.map((assessment, index) => (
-                                                    <div key={index} className="flex gap-2 mb-2">
-                                                        <input
-                                                            type="text"
-                                                            value={assessment}
-                                                            onChange={(e) => updateItem('stage2', 'assessments', index, e.target.value)}
-                                                            className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500"
-                                                        />
-                                                        <button
-                                                            onClick={() => removeItem('stage2', 'assessments', index)}
-                                                            className="p-2 text-red-600 hover:bg-red-50 rounded"
-                                                        >
-                                                            <Icon name="x" className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Stage 3 */}
-                        <div>
-                            <StageHeader 
-                                stage={3}
-                                title="Learning Activities & Moodle Integration"
-                                icon="lightbulb"
-                                isActive={activeStage === 3}
-                                onClick={() => setActiveStage(activeStage === 3 ? 0 : 3)}
-                            />
-                            
-                            {activeStage === 3 && (
-                                <div className="mt-4 p-6 bg-purple-50 border border-purple-200 rounded-lg">
-                                    <div className="space-y-6">
-                                        <div>
-                                            <h4 className="font-semibold text-gray-800 mb-3">Recommended Moodle Activities</h4>
-                                            
-                                            <div className="grid md:grid-cols-2 gap-4 mb-4">
-                                                {[
-                                                    { tool: 'Forum', use: 'Discussions, peer review, Q&A' },
-                                                    { tool: 'Workshop', use: 'Peer assessment, design reviews' },
-                                                    { tool: 'Assignment', use: 'Project submissions, reports' },
-                                                    { tool: 'Quiz', use: 'Knowledge checks, adaptive learning' },
-                                                    { tool: 'Database', use: 'Project galleries, resource sharing' },
-                                                    { tool: 'Wiki', use: 'Collaborative documentation' },
-                                                    { tool: 'BigBlueButton', use: 'Virtual presentations, office hours' },
-                                                    { tool: 'External Tool', use: 'Simulations, specialized software' }
-                                                ].map((item) => (
-                                                    <div key={item.tool} className="p-3 bg-white border border-purple-200 rounded">
-                                                        <h5 className="font-medium text-purple-800">{item.tool}</h5>
-                                                        <p className="text-sm text-gray-600">{item.use}</p>
-                                                        <button
-                                                            onClick={() => addItem('stage3', 'moodle_tools', `${item.tool}: ${item.use}`)}
-                                                            className="mt-2 px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700"
-                                                        >
-                                                            Add
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-
-                                            <div>
-                                                <h5 className="font-medium mb-3">Selected Activities:</h5>
-                                                {courseData.stage3.moodle_tools.map((tool, index) => (
-                                                    <div key={index} className="flex gap-2 mb-2">
-                                                        <input
-                                                            type="text"
-                                                            value={tool}
-                                                            onChange={(e) => updateItem('stage3', 'moodle_tools', index, e.target.value)}
-                                                            className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-purple-500"
-                                                        />
-                                                        <button
-                                                            onClick={() => removeItem('stage3', 'moodle_tools', index)}
-                                                            className="p-2 text-red-600 hover:bg-red-50 rounded"
-                                                        >
-                                                            <Icon name="x" className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Export Section */}
-                    <div className="mt-8 p-4 bg-gray-100 rounded-lg">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <h3 className="font-semibold text-gray-800">Export Your Course Design</h3>
-                                <p className="text-sm text-gray-600">Download as JSON for import into Moodle or documentation</p>
-                            </div>
                             <button
-                                onClick={exportToMoodle}
-                                className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-900 disabled:bg-gray-400"
-                                disabled={!courseData.courseName}
+                                onClick={handleSendMessage}
+                                disabled={!currentInput.trim() || isTyping}
+                                className="px-6 py-3 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
                             >
-                                <Icon name="download" className="w-4 h-4" />
-                                Export Course Design
+                                Send
                             </button>
                         </div>
-                    </div>
-
-                    <div className="mt-6 text-center text-sm text-gray-500">
-                        <p>UbD Course Design Assistant for Engineering Faculty Development</p>
-                        <p>Built with Understanding by Design framework and Bloom's Taxonomy</p>
+                        <div className="text-center text-xs text-gray-500 mt-2">
+                            Press Enter to send • Designed for Engineering Faculty Development
+                        </div>
                     </div>
                 </div>
             );
         };
 
-        ReactDOM.render(<CourseDesignAssistant />, document.getElementById('root'));
+        ReactDOM.render(<UbDChatBot />, document.getElementById('root'));
     </script>
 </body>
 </html>
